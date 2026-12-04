@@ -106,12 +106,30 @@ Label noise on train, LogReg on MiniLM, clean test, seeds 42/0/7 (`figures/3_7_l
 
 ## 8. Classification and rejection (3.8)
 
-TODO
+Models: Dummy (majority), LogReg, LinearSVM, cosine kNN. Each on word TF-IDF and MiniLM. Pick = best val macro-F1: MiniLM + LinearSVM (0.962). Dummy sits at ~0.04.
+
+In-scope test (`figures/3_8_test_scores.csv`, `3_8_confusion.png`):
+
+- MiniLM LinearSVM: acc / macro-F1 0.974
+- MiniLM LogReg: 0.982 (better on test, but we did not re-pick after looking)
+- word TF-IDF LinearSVM: 0.960; LogReg 0.936; kNN weaker on both
+
+Confusion is mostly the pairs we expected: `directions`→`recipe` (3), `todo_list`↔`todo_list_update`, `reminder`↔`reminder_update`. `directions` has the worst recall (0.87) - a few food/place queries land on recipe.
+
+Perturbed test (same generators / seeds as 3.7; `figures/3_8_perturbed_curve.png`): fillers barely move MiniLM (~0.97). Typos drop the val pick to ~0.91 / 0.87 / 0.80 at levels 1/2/3. Biggest recall hits at typo level 3: `credit_limit_change`, `lost_luggage`, `todo_list`.
+
+Train augmentation (typo+filler level 2 on train only, seed base 9000/9100 ≠ test; `figures/3_8_augmentation.png`): MiniLM + LinearSVM goes 0.974→0.985 on clean test and 0.80→0.87 on typo level 3. Word TF-IDF barely moves. So the cheap corrupted copies help the embedding model more than the sparse one.
+
+OOS rejection (`figures/3_8_rejection.csv`): LogReg on MiniLM for `1 - max proba` vs kNN cosine distance from 3.6. Threshold = best OOS F1 on val + `oos_val`. kNN wins that val pick (0.95 vs 0.91). On test: max_proba OOS F1 0.94 (20 in-scope rejected), kNN 0.92 (9 rejected). Kept in-scope accuracy stays ~0.98-0.99. Probabilities are not calibrated - `1-max_p` is only a ranking score.
+
+What I would keep: MiniLM + LinearSVM (or LogReg, they are close), train augmentation if typos matter, and the kNN distance rejector from 3.6 rather than raw max-proba.
 
 ## 9. Optional advanced (3.9)
 
-Skip if not done.
+Skipped - 3.1-3.8 are enough and 3.9 was marked optional.
 
 ## 10. Limitations + short reflection
 
-TODO: what surprised you / what was hard
+Subset is 24 intents / English only / MiniLM not fine-tuned. OOS test is 1000 vs 720 in-scope, so precision is tied to that mix. t-SNE and 2D PCA are easy to over-read. Rejection scores are not probabilities.
+
+What surprised me: label noise in 3.7 barely hurt LogReg, and Isolation Forest was useless for OOS because unknowns sit inside the cloud. What was hard: keeping leakage discipline (fit on train, thr on val) once the notebook got long, and not chasing test numbers when val and test disagreed by a point.
