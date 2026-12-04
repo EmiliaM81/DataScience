@@ -49,7 +49,17 @@ Normalization, same 8 queries, top-10: cosine order equals Euclidean order for L
 
 ## 4. Dimensionality reduction and plots (3.3-3.4)
 
-TODO
+PCA on MiniLM (fit on train). 90% variance needs 130 components, 95% needs 184. First 2 only cover ~14%, so a 2D plot is a sketch, not the real geometry. PCA-50 keeps ~72% and is what we keep for clustering / OOS later.
+
+In the 2D PCA (`figures/3_3_pca2d_domain.png`) banking and credit_cards sit on the left and overlap, travel is lower-right, auto_and_commute splits (oil-change queries go up, directions/traffic stay lower). That split is a reminder that "domain" is not one blob.
+
+TruncatedSVD-100 on word TF-IDF only explains ~42% variance; domains look more mixed in 2D than with embedding PCA (`figures/3_3_svd_cumvar.png`, `figures/3_3_svd2d_domain.png`).
+
+t-SNE is plot-only, run on PCA-50 with perplexity 5/30/50 and seeds 42/0/7 (`figures/3_3_tsne_grid.png`). Perplexity 5 is stringy; 30 and 50 show clearer domain groups. Changing the seed mostly rotates the picture. Do not read blob size or gaps as class size or real distance - and overlap in 2D does not mean overlap in 384D.
+
+LogReg on PCA dims, macro-F1 on val: 2→0.31, 5→0.81, 10→0.91, 20→0.94, 50→0.95, 100→0.954, 200/384→0.956 (`figures/3_3_components_vs_f1.png`). Smallest n within 0.5pp of best is 100. PCA-50 is already close enough for the unsupervised parts.
+
+3.4 Plotly: TODO
 
 ## 5. Clustering (3.5)
 
