@@ -31,7 +31,21 @@ Figures: `figures/3_1_counts_lengths.png`, `figures/3_1_length_hist.png`.
 
 ## 3. Representations (3.2)
 
-TODO
+Word TF-IDF: unigrams + bigrams, `min_df=2`, L2, stopwords kept. Fit on train only (vocab 2902, shape 2399 x 2902). Char TF-IDF is `char_wb` 3-5 grams, same `min_df` and L2 (vocab 8203). Val, test and OOS only go through `transform`. Embeddings are `all-MiniLM-L6-v2`, 384-d, not fine-tuned. Cached under `data/embeddings/`. The model already returns unit vectors (row norm is 1.0).
+
+Neighbours use cosine, self excluded. On all of train, fraction of top-5 neighbours with the same intent: word TF-IDF 0.847, char TF-IDF 0.853, MiniLM 0.939. Char is basically tied with word here; the char model is mostly for typos later. Plot: `figures/3_2_neighbour_intent_rate.png`.
+
+A few queries where they disagree (same/5 = how many of the top 5 keep the true intent):
+
+- `file a report for a lost american express card` (report_lost_card). Word nearest is a credit_limit query about an american express card (0/5). MiniLM nearest is `i need to report a lost card` (5/5).
+- `how high in calories is pork` (calories). Word matches `how do i fry pork chops` (recipe, 0/5). MiniLM goes to other calorie questions (5/5).
+- `cancel the reservation at olive garden for tommy` (cancel_reservation). Word sticks to "olive garden" and lands on restaurant_reservation (0/5). MiniLM stays on cancel (5/5).
+- `i want a good recipe that shows me how to bake chocolate chip cookies from scratch` (recipe). Word stays on recipe (5/5). MiniLM only gets 1/5 and drifts toward cookie calories.
+- `do i have cleaning the counters on my to-do list` (todo_list). Word still has 4/5 on todo_list. MiniLM nearest is `put cleaning on my to do list` (todo_list_update, 0/5).
+
+Word TF-IDF is better when the intent rides on a repeated content word and the embedding slides into a related intent. Embeddings are better when the shared token is a brand, a place name, or a pattern like "how high", and the intent is really the verb.
+
+Normalization, same 8 queries, top-10: cosine order equals Euclidean order for L2 TF-IDF (100%) and not for TF-IDF with `norm=None` (0%). MiniLM already matches because it is unit length. Multiply each embedding by a random scale in [0.3, 3] and the orders disagree (0%); L2-normalizing again brings the match back to 100%. Cosine and Euclidean are the same ranking only when vectors have the same length.
 
 ## 4. Dimensionality reduction and plots (3.3-3.4)
 
