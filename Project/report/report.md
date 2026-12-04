@@ -59,11 +59,19 @@ t-SNE is plot-only, run on PCA-50 with perplexity 5/30/50 and seeds 42/0/7 (`fig
 
 LogReg on PCA dims, macro-F1 on val: 2→0.31, 5→0.81, 10→0.91, 20→0.94, 50→0.95, 100→0.954, 200/384→0.956 (`figures/3_3_components_vs_f1.png`). Smallest n within 0.5pp of best is 100. PCA-50 is already close enough for the unsupervised parts.
 
-3.4 Plotly: TODO
+Interactive Plotly on the same PCA-2 coords: `figures/3_4_pca2d_domain.html`, `3_4_pca2d_intent.html`, `3_4_pca2d_scope.html` (train + `oos_val`). Hover is the actual query. A few close points that look wrong after hovering: `help me a great hotel in vegas...` (book_hotel) next to a flight booking; `is there anyway, i can report my card being stolen` (report_lost_card) next to a credit_limit_change about raising a Discover limit; `i want to have a table for 2 at the broadmore...` (restaurant_reservation) next to booking a hotel in Pittsburgh. OOS is not an island here - red points sit inside the in-scope cloud - so 2D does not show "unknown" as far-away outliers. Intent coloring is only usable with hover; the legend alone is noise.
 
 ## 5. Clustering (3.5)
 
-TODO
+All on in-scope train, PCA-50 MiniLM (not the 2D plot).
+
+K-Means (k-means++): at k=6 (=#domains) ARI vs domain is 0.73 and vs intent only 0.31. Majority-domain share per cluster is high for banking / home / credit_cards, but travel splits and kitchen mixes with part of travel. At k=24 (=#intents) ARI vs intent jumps to 0.86 (NMI 0.93) and domain ARI drops to 0.36. Best silhouette is at k=16 (0.27), not at either true label count - silhouette alone would not pick k=24. Curves: `figures/3_5_kmeans_curves.png`.
+
+Hierarchical: dendrogram on a stratified sample of 192 queries (`figures/3_5_dendrograms.png`); metrics on full train. Single linkage is basically broken here (ARI_intent 0.14 at k=24, negative silhouette) - classic chaining. Ward at k=24 is close to K-Means (ARI_intent 0.84). Complete / average sit in between (~0.75-0.76).
+
+DBSCAN: k-distance plot on 10-NN (`figures/3_5_kdistance.png`), then a grid over eps / min_samples. The reported setting is taken from the plot, not from ARI: eps = p85 = 0.597, min_samples = 10 → 14 clusters, 91 noise (~4%). Silhouette on non-noise 0.22; ARI vs intent 0.43 / vs domain 0.59 (0.44 / 0.62 if noise rows are dropped). Smaller eps in the grid can raise intent ARI, but that would be choosing hyperparameters with labels. Density clustering finds some domain-ish structure and does not recover a clean 24-intent partition.
+
+Summary: `figures/3_5_cluster_summary.csv`. Takeaway: unsupervised geometry matches labels when you ask for the right k (domains vs intents). Single linkage does not. DBSCAN does not replace knowing k.
 
 ## 6. Outliers / OOS (3.6)
 
