@@ -126,10 +126,19 @@ What I would keep: MiniLM + LinearSVM (or LogReg, they are close), train augment
 
 ## 9. Optional advanced (3.9)
 
-Skipped - 3.1-3.8 are enough and 3.9 was marked optional.
+Fine-tuned `distilbert-base-uncased` on the same 24 intents (max_len 64, batch 16, lr 2e-5, 4 epochs). Epoch pick on val macro-F1: 0.875 → 0.931 → 0.954 → 0.960, so epoch 4. Weights cached under `data/models/` (not submitted).
+
+Vs the 3.8 pick (`figures/3_9_vs_classical.csv`):
+
+- clean test: DistilBERT 0.968 macro-F1, MiniLM+LinearSVM 0.974
+- typo level 3: 0.77 vs 0.80; filler level 3: both ~0.96
+- OOS with DistilBERT `1-max_p` (thr on val): test F1 0.90 / AUROC 0.98, still behind kNN distance from 3.6 (0.92)
+- runtime: ~236s train on CPU, ~2.7s to score 720 test queries
+
+So end-to-end fine-tuning does not beat frozen MiniLM + a linear head on this subset. Figures: `3_9_epoch_select.png`, `3_9_confusion.png`, `3_9_perturbed_curve.png`.
 
 ## 10. Limitations + short reflection
 
-Subset is 24 intents / English only / MiniLM not fine-tuned. OOS test is 1000 vs 720 in-scope, so precision is tied to that mix. t-SNE and 2D PCA are easy to over-read. Rejection scores are not probabilities.
+Subset is 24 intents / English only. MiniLM was used frozen; DistilBERT was fine-tuned but only for 4 epochs on CPU. OOS test is 1000 vs 720 in-scope, so precision is tied to that mix. t-SNE and 2D PCA are easy to over-read. Rejection scores are not probabilities.
 
-What surprised me: label noise in 3.7 barely hurt LogReg, and Isolation Forest was useless for OOS because unknowns sit inside the cloud. What was hard: keeping leakage discipline (fit on train, thr on val) once the notebook got long, and not chasing test numbers when val and test disagreed by a point.
+What surprised me: label noise in 3.7 barely hurt LogReg, Isolation Forest was useless for OOS because unknowns sit inside the cloud, and DistilBERT did not beat MiniLM+LinearSVM. What was hard: keeping leakage discipline (fit on train, thr on val) once the notebook got long, and not chasing test numbers when val and test disagreed by a point.
