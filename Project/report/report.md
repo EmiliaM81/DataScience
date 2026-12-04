@@ -75,11 +75,34 @@ Summary: `figures/3_5_cluster_summary.csv`. Takeaway: unsupervised geometry matc
 
 ## 6. Outliers / OOS (3.6)
 
-TODO
+Detectors fit on in-scope train only. Threshold = best OOS F1 on val + `oos_val`. Test once. Three scores (higher = more OOS-like): mean cosine distance to 10 NN in full MiniLM, LOF (`novelty=True`) on PCA-50, Isolation Forest on PCA-50.
+
+Test metrics (`figures/3_6_oos_metrics.csv`):
+
+- knn_cosine: val F1 0.95, test AUROC 0.99, P 0.99, R 0.87, F1 0.92
+- lof: val F1 0.69, test AUROC 0.89, P 0.89, R 0.76, F1 0.82
+- iforest: val F1 0.31, test AUROC 0.44, P 0.59, R 0.97, F1 0.73
+
+kNN wins. IF basically does not separate the two classes on PCA-50 - OOS is not "isolated", it sits in the same cloud, so the score ranking is close to noise (AUROC < 0.5). Histograms: `figures/3_6_score_hist_val.png`.
+
+Weirdest in-scope train (by kNN distance) are mostly odd `directions` queries - dog groomer in Charlotte, Applebees near Empire State - whose neighbours jump to hotels / reservations. That is "weird phrasing", not "wrong intent".
+
+FP for kNN on test: slangy but in-scope (`what are my coffers at` = balance), a dispensary directions query, and one suspicious label (`repeat what the weather will be like` marked `transfer`). FN OOS that slip through look like near-intent traffic: `what's my current electric bill`, `what credit cards i have open`, short `do laundry`. So unknown intent != geometric outlier - a lot of OOS just looks like a sibling of something we already have.
 
 ## 7. Perturbations and data quality (3.7)
 
-TODO
+Two seeded generators, 3 levels each:
+- typos: swap / delete / insert / replace one character per level
+- fillers: insert `um`, `uh`, `please`, `hey`, `like`, `you know`, `basically`
+
+Sample pairs in `figures/3_7_perturb_samples.csv`. Distances / neighbour overlap on the full in-scope test set (`figures/3_7_perturb_distances.csv`, plots `3_7_perturb_cosdist.png`, `3_7_perturb_nn_overlap.png`):
+
+- typo level 3: mean cos-dist word 0.30 / char 0.19 / MiniLM 0.36; top-10 overlap 0.52 / 0.73 / 0.49
+- filler level 3: cos-dist 0.19 / 0.17 / 0.10; overlap 0.77 / 0.83 / 0.77
+
+Char TF-IDF takes typos better than word TF-IDF (that was the point of fitting it in 3.2). Fillers barely move MiniLM. Neighbour identity under typos broke first.
+
+Label noise on train, LogReg on MiniLM, clean test, seeds 42/0/7 (`figures/3_7_label_noise.png`): macro-F1 0.982 → ~0.978 (10%) → ~0.971 (20%) → ~0.966 (40%). Supervised score stays surprisingly stable even at 40% flips - with ~100 examples per class the linear head still has majority signal.
 
 ## 8. Classification and rejection (3.8)
 

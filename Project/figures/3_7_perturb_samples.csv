@@ -1,0 +1,61 @@
+intent,level,type,original,perturbed
+oil_change_how,1,typo,what oil should i use for an oil change and how do i do it,what oil should i use for an oil cxange and how do i do it
+oil_change_how,1,filler,what oil should i use for an oil change and how do i do it,what oil should i um use for an oil change and how do i do it
+oil_change_how,2,typo,what oil should i use for an oil change and how do i do it,what oil should i use for ai oil change ad how do i do it
+oil_change_how,2,filler,what oil should i use for an oil change and how do i do it,what oil should i use for an oil change and basically how do i do basically it
+oil_change_how,3,typo,what oil should i use for an oil change and how do i do it,waht oil shoud i buse for an oil change and how do i do it
+oil_change_how,3,filler,what oil should i use for an oil change and how do i do it,what oil should i basically use for an oil change and how um do um i do it
+credit_limit_change,1,typo,"i would like to increase my credit limit, can i do so by 500 dollars","i would like to incresae my credit limit, can i do so by 500 dollars"
+credit_limit_change,1,filler,"i would like to increase my credit limit, can i do so by 500 dollars","i would like to increase like my credit limit, can i do so by 500 dollars"
+credit_limit_change,2,typo,"i would like to increase my credit limit, can i do so by 500 dollars","i would lik eto iqcrease my credit limit, can i do so by 500 dollars"
+credit_limit_change,2,filler,"i would like to increase my credit limit, can i do so by 500 dollars","please basically i would like to increase my credit limit, can i do so by 500 dollars"
+credit_limit_change,3,typo,"i would like to increase my credit limit, can i do so by 500 dollars","i would vike to increase my credti lijmit, can i do so by 500 dollars"
+credit_limit_change,3,filler,"i would like to increase my credit limit, can i do so by 500 dollars","you know please i would like to increase my credit limit, like can i do so by 500 dollars"
+oil_change_how,1,typo,diy oil change,diyo il change
+oil_change_how,1,filler,diy oil change,hey diy oil change
+oil_change_how,2,typo,diy oil change,diy oil cheangce
+oil_change_how,2,filler,diy oil change,diy you know oil um change
+oil_change_how,3,typo,diy oil change,diy oipn cahnge
+oil_change_how,3,filler,diy oil change,basically diy oil change uh hey
+credit_limit,1,typo,how much is my maximum to spend on credit cards,how much is my maximum to spend on credit cards
+credit_limit,1,filler,how much is my maximum to spend on credit cards,how much is my maximum to spend on credit cards hey
+credit_limit,2,typo,how much is my maximum to spend on credit cards,hnow amuch is my maximum to spend on credit cards
+credit_limit,2,filler,how much is my maximum to spend on credit cards,how much is my basically um maximum to spend on credit cards
+credit_limit,3,typo,how much is my maximum to spend on credit cards,howm ucb is my maximum to spend on creditc ards
+credit_limit,3,filler,how much is my maximum to spend on credit cards,how much is please my maximum to please spend um on credit cards
+reminder_update,1,typo,help me to remember to pick up stan later,help me to remember to pick up stanf later
+reminder_update,1,filler,help me to remember to pick up stan later,help me to uh remember to pick up stan later
+reminder_update,2,typo,help me to remember to pick up stan later,help me to remember to pick up tsan laer
+reminder_update,2,filler,help me to remember to pick up stan later,help me to remember to pick uh up please stan later
+reminder_update,3,typo,help me to remember to pick up stan later,help me yto remember to pice ups tan later
+reminder_update,3,filler,help me to remember to pick up stan later,help me you know to remember to pick up stan you know please later
+reminder_update,1,typo,i need a reminder to give the dog his medicine at ten tonight,i need a reminder to give the dlg his medicine at ten tonight
+reminder_update,1,filler,i need a reminder to give the dog his medicine at ten tonight,i need a reminder to give the you know dog his medicine at ten tonight
+reminder_update,2,typo,i need a reminder to give the dog his medicine at ten tonight,i nreed a remindr to give the dog his medicine at ten tonight
+reminder_update,2,filler,i need a reminder to give the dog his medicine at ten tonight,i need hey a reminder to give the dog his medicine at ten you know tonight
+reminder_update,3,typo,i need a reminder to give the dog his medicine at ten tonight,i neeh a dreminder to give the dog his medicine at ten tongiht
+reminder_update,3,filler,i need a reminder to give the dog his medicine at ten tonight,i need uh a reminder to give the basically dog his medicine like at ten tonight
+book_hotel,1,typo,i need your help to find a good reviewed hotel in washington,i need your help to ifnd a good reviewed hotel in washington
+book_hotel,1,filler,i need your help to find a good reviewed hotel in washington,i need your help to find a good hey reviewed hotel in washington
+book_hotel,2,typo,i need your help to find a good reviewed hotel in washington,i neyd your help to qfind a good reviewed hotel in washington
+book_hotel,2,filler,i need your help to find a good reviewed hotel in washington,i need your help to like find a basically good reviewed hotel in washington
+book_hotel,3,typo,i need your help to find a good reviewed hotel in washington,i need your qelp to find a good reviewed hotel ie washingtn
+book_hotel,3,filler,i need your help to find a good reviewed hotel in washington,i please need your help to find please a you know good reviewed hotel in washington
+oil_change_how,1,typo,oil type and do it yourself oil change information please,oil tyse and do it yourself oil change information please
+oil_change_how,1,filler,oil type and do it yourself oil change information please,oil type and do it yourself oil basically change information please
+oil_change_how,2,typo,oil type and do it yourself oil change information please,iol type and do it yourself oil chage information please
+oil_change_how,2,filler,oil type and do it yourself oil change information please,oil type and do like it yourself you know oil change information please
+oil_change_how,3,typo,oil type and do it yourself oil change information please,oil type and do it yourself il change invormation plkase
+oil_change_how,3,filler,oil type and do it yourself oil change information please,oil type and like do it basically yourself oil like change information please
+balance,1,typo,how much does my bank account have,how umch does my bank account have
+balance,1,filler,how much does my bank account have,how much does my basically bank account have
+balance,2,typo,how much does my bank account have,how much does my bafk account hav
+balance,2,filler,how much does my bank account have,hey how please much does my bank account have
+balance,3,typo,how much does my bank account have,how muhhc does my bank account ohave
+balance,3,filler,how much does my bank account have,how much does my bank account like please like have
+cancel_reservation,1,typo,i need you to cancel my reservation for smith at the williams diner,i need you to cancel my reservation for smith att he williams diner
+cancel_reservation,1,filler,i need you to cancel my reservation for smith at the williams diner,i like need you to cancel my reservation for smith at the williams diner
+cancel_reservation,2,typo,i need you to cancel my reservation for smith at the williams diner,i nee dyou to cacel my reservation for smith at the williams diner
+cancel_reservation,2,filler,i need you to cancel my reservation for smith at the williams diner,i need you to cancel you know my reservation for smith at the williams diner you know
+cancel_reservation,3,typo,i need you to cancel my reservation for smith at the williams diner,i nede you to cancel my reservaion for smith at the awilliams diner
+cancel_reservation,3,filler,i need you to cancel my reservation for smith at the williams diner,i need you to cancel my reservation for smith um at the hey um williams diner
