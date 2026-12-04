@@ -128,6 +128,12 @@ Label noise on train, LogReg on MiniLM, clean test, seeds 42/0/7:
 
 macro-F1 0.982 → ~0.978 (10%) → ~0.971 (20%) → ~0.966 (40%). Supervised score stays surprisingly stable even at 40% flips - with ~100 examples per class the linear head still has majority signal.
 
+Same model, stratified train size (fixed clean test):
+
+![train size vs macro-F1](../figures/3_7_train_size.png)
+
+10 / 25 / 50 / 100 per class → mean macro-F1 ~0.951 / 0.963 / 0.976 / 0.982. Seed 7 is the weak draw at n=10 (0.934); the others already sit near 0.96. Most of the remaining gain is between 25 and 50 - after that you are polishing.
+
 ## 8. Classification and rejection (3.8)
 
 Models: Dummy (majority), LogReg, LinearSVM, cosine kNN. Each on word TF-IDF and MiniLM. Pick = best val macro-F1: MiniLM + LinearSVM (0.962). Dummy sits at ~0.04.
@@ -175,4 +181,4 @@ So end-to-end fine-tuning does not beat frozen MiniLM + a linear head on this su
 
 Subset is 24 intents / English only. MiniLM was used frozen; DistilBERT was fine-tuned but only for 4 epochs on CPU. OOS test is 1000 vs 720 in-scope, so precision is tied to that mix. t-SNE and 2D PCA are easy to over-read. Rejection scores are not probabilities. We never tuned on test - thresholds and model picks stay on val (+ `oos_val`).
 
-What surprised me: label noise in 3.7 barely hurt LogReg, Isolation Forest was useless for OOS because unknowns sit inside the cloud, and DistilBERT did not beat MiniLM+LinearSVM. What was hard: keeping leakage discipline (fit on train, thr on val) once the notebook got long, and not chasing test numbers when val and test disagreed by a point.
+What surprised me: label noise in 3.7 barely hurt LogReg, 10 train examples per class already give ~0.95 macro-F1 on MiniLM, Isolation Forest was useless for OOS because unknowns sit inside the cloud, and DistilBERT did not beat MiniLM+LinearSVM. What was hard: keeping leakage discipline (fit on train, thr on val) once the notebook got long, and not chasing test numbers when val and test disagreed by a point.
