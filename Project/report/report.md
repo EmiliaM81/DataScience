@@ -81,7 +81,11 @@ Hierarchical: dendrogram on a stratified sample of 192 queries (`figures/3_5_den
 
 DBSCAN: k-distance plot on 10-NN (`figures/3_5_kdistance.png`), then a grid over eps / min_samples. The reported setting is taken from the plot, not from ARI: eps = p85 = 0.597, min_samples = 10 → 14 clusters, 91 noise (~4%). Silhouette on non-noise 0.22; ARI vs intent 0.43 / vs domain 0.59 (0.44 / 0.62 if noise rows are dropped). Smaller eps in the grid can raise intent ARI, but that would be choosing hyperparameters with labels. Density clustering finds some domain-ish structure and does not recover a clean 24-intent partition.
 
-Takeaway: unsupervised geometry matches labels when you ask for the right k (domains vs intents). Single linkage does not. DBSCAN does not replace knowing k.
+Same cuts on TF-IDF TruncatedSVD-50 (nice comparison): K-Means k=24 ARI_intent 0.43 vs MiniLM 0.86; k=6 ARI_domain 0.12 vs 0.73. Ward follows the same gap. Sparse TF-IDF geometry is a lot less clusterable into the label structure than MiniLM PCA-50.
+
+![MiniLM PCA-50 vs TF-IDF SVD-50 clustering](../figures/3_5_space_compare.png)
+
+Takeaway: unsupervised geometry matches labels when you ask for the right k (domains vs intents) and when the space is the embedding one. Single linkage does not. DBSCAN does not replace knowing k.
 
 ## 6. Outliers / OOS (3.6)
 
