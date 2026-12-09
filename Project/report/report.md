@@ -61,7 +61,7 @@ In the 2D PCA below, banking and credit_cards sit on the left and overlap, trave
 
 TruncatedSVD-100 on word TF-IDF only explains ~42% variance; domains look more mixed in 2D than with embedding PCA (`figures/3_3_svd_cumvar.png`, `figures/3_3_svd2d_domain.png`).
 
-t-SNE is plot-only, run on PCA-50 with perplexity 5/30/50 and seeds 42/0/7 (`figures/3_3_tsne_grid.png`). Perplexity 5 is stringy; 30 and 50 show clearer domain groups. Changing the seed mostly rotates the picture. Do not read blob size or gaps as class size or real distance - and overlap in 2D does not mean overlap in 384D.
+t-SNE is plot-only, run on PCA-50 with `init="random"`, perplexity 5/30/50 and seeds 42/0/7 (`figures/3_3_tsne_grid.png`). Perplexity 5 is stringy; 30 and 50 show clearer domain groups. Changing the seed rearranges the layout quite a bit, so no single run is "the" geometry. Do not read blob size or gaps as class size or real distance - and overlap in 2D does not mean overlap in 384D.
 
 LogReg on PCA dims, macro-F1 on val: 2→0.31, 5→0.81, 10→0.91, 20→0.94, 50→0.95, 100→0.954, 200/384→0.956. Smallest n within 0.5pp of best is 100. PCA-50 is already close enough for the unsupervised parts.
 
@@ -111,7 +111,16 @@ Two seeded generators, 3 levels each:
 - typos: swap / delete / insert / replace one character per level
 - fillers: insert `um`, `uh`, `please`, `hey`, `like`, `you know`, `basically`
 
-Sample pairs in `figures/3_7_perturb_samples.csv`. Distances / neighbour overlap on the full in-scope test set (`figures/3_7_perturb_distances.csv`):
+I spot-checked the ~60 sample pairs in `figures/3_7_perturb_samples.csv` - intent stays clear (fillers just pad; typos stay readable). Examples:
+
+- oil_change_how / typo 1: `what oil should i use for an oil change and how do i do it` → `... oil cxange ...`
+- oil_change_how / filler 1: same query → `what oil should i um use for an oil change ...`
+- credit_limit_change / typo 2: `i would like to increase my credit limit, can i do so by 500 dollars` → `i would lik eto iqcrease my credit limit ...`
+- credit_limit_change / filler 2: same → `please basically i would like to increase my credit limit ...`
+- oil_change_how / typo 3: `diy oil change` → `diy oipn cahnge`
+- oil_change_how / filler 3: `diy oil change` → `basically diy oil change uh hey`
+
+Distances / neighbour overlap on the full in-scope test set (`figures/3_7_perturb_distances.csv`):
 
 - typo level 3: mean cos-dist word 0.30 / char 0.19 / MiniLM 0.36; top-10 overlap 0.52 / 0.73 / 0.49
 - filler level 3: cos-dist 0.19 / 0.17 / 0.10; overlap 0.77 / 0.83 / 0.77
@@ -136,7 +145,7 @@ Same model, stratified train size (fixed clean test):
 
 ## 8. Classification and rejection (3.8)
 
-Models: Dummy (majority), LogReg, LinearSVM, cosine kNN. Each on word TF-IDF and MiniLM. Pick = best val macro-F1: MiniLM + LinearSVM (0.962). Dummy sits at ~0.04.
+Models: Dummy (majority), LogReg, LinearSVM, cosine kNN. Each on word TF-IDF and MiniLM. Pick = best val macro-F1: MiniLM + LinearSVM (0.962). Dummy accuracy is ~0.04 (one class out of 24); its macro-F1 is basically 0.
 
 In-scope test (`figures/3_8_test_scores.csv`):
 
@@ -158,7 +167,7 @@ Train augmentation (typo+filler level 2 on train only, seed base 9000/9100 ≠ t
 
 OOS rejection (`figures/3_8_rejection.csv`): LogReg on MiniLM for `1 - max proba` vs kNN cosine distance from 3.6. Threshold = best OOS F1 on val + `oos_val`. kNN wins that val pick (0.95 vs 0.91). On test: max_proba OOS F1 0.94 (20 in-scope rejected), kNN 0.92 (9 rejected). Kept in-scope accuracy stays ~0.98-0.99. Probabilities are not calibrated - `1-max_p` is only a ranking score.
 
-What I would keep: MiniLM + LinearSVM (or LogReg, they are close), train augmentation if typos matter, and the kNN distance rejector from 3.6 rather than raw max-proba.
+What I would keep: MiniLM + LinearSVM (val pick), train augmentation if typos matter, and the kNN distance rejector from 3.6 rather than raw max-proba. Note: rejection in-scope accuracy above was measured with a LogReg head for `1-max_p`; the LinearSVM + kNN-distance combo is the one I would actually ship, but I did not re-score that exact pairing end-to-end.
 
 ## 9. Optional advanced (3.9)
 
@@ -171,7 +180,7 @@ Vs the 3.8 pick (`figures/3_9_vs_classical.csv`):
 - clean test: DistilBERT 0.968 macro-F1, MiniLM+LinearSVM 0.974
 - typo level 3: 0.77 vs 0.80; filler level 3: both ~0.96
 - OOS with DistilBERT `1-max_p` (thr on val): test F1 0.90 / AUROC 0.98, still behind kNN distance from 3.6 (0.92)
-- runtime: ~236s train on CPU, ~2.7s to score 720 test queries
+- runtime: ~236s train on CPU (cached; wall time varies), ~2.7s to score 720 test queries
 
 So end-to-end fine-tuning does not beat frozen MiniLM + a linear head on this subset.
 
@@ -179,6 +188,6 @@ So end-to-end fine-tuning does not beat frozen MiniLM + a linear head on this su
 
 ## 10. Limitations + short reflection
 
-Subset is 24 intents / English only. MiniLM was used frozen; DistilBERT was fine-tuned but only for 4 epochs on CPU. OOS test is 1000 vs 720 in-scope, so precision is tied to that mix. t-SNE and 2D PCA are easy to over-read. Rejection scores are not probabilities. We never tuned on test - thresholds and model picks stay on val (+ `oos_val`).
+Subset is 24 intents / English only. MiniLM was used frozen; DistilBERT was fine-tuned but only for 4 epochs on CPU. OOS test is 1000 vs 720 in-scope, so precision is tied to that mix - and the val threshold was tuned on a different mix (480 in-scope vs 100 OOS). t-SNE and 2D PCA are easy to over-read. Rejection scores are not probabilities. Thresholds and model picks stay on val (+ `oos_val`); test was only used for reporting (including the descriptive 3.7/3.8 tables), not for choosing hyperparameters.
 
 What surprised me: label noise in 3.7 barely hurt LogReg, 10 train examples per class already give ~0.95 macro-F1 on MiniLM, Isolation Forest was useless for OOS because unknowns sit inside the cloud, and DistilBERT did not beat MiniLM+LinearSVM. What was hard: keeping leakage discipline (fit on train, thr on val) once the notebook got long, and not chasing test numbers when val and test disagreed by a point.
