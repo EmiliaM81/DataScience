@@ -1,6 +1,6 @@
 # CLINC150 intent analysis report
 
-We use CLINC150 from oos-eval (`data_full.json` + `domains.json`), fix `SEED = 42`, and work on a fixed intent subset across train/val/test. Main packages in the notebook: numpy 2.5.5, pandas 3.1.2, scikit-learn 1.9.1, matplotlib 3.11.2, seaborn 0.13.2, plotly 7.2.0, sentence-transformers 6.3.0, torch 2.15.0+cpu, transformers 5.25.0. Notebook: `clinc150_project.ipynb` (Restart + Run All checked; embeddings / DistilBERT weights cached under `data/`).
+We use CLINC150 from oos-eval (`data_full.json` + `domains.json`). Default `SEED = 42`; t-SNE, label noise and train size also use seeds 0 and 7; train augmentation uses seed bases 9000/9100. Work is on a fixed intent subset across train/val/test. Main packages in the notebook: numpy 2.5.5, pandas 3.1.2, scikit-learn 1.10.0, matplotlib 3.11.2, seaborn 0.13.2, plotly 7.3.0, sentence-transformers 6.3.0, torch 2.16.0, transformers 5.27.1. Notebook: `clinc150_project.ipynb` (Restart + Run All checked; embeddings / DistilBERT weights cached under `data/`).
 
 ## 1. Intro
 
@@ -17,7 +17,7 @@ Subset: 24 intents from 6 domains (4 each).
 - home: reminder, reminder_update, todo_list, todo_list_update
 - auto_and_commute: oil_change_when, oil_change_how, directions, traffic
 
-Why this set: each domain has a confusing pair. With `oil_change_when` / `oil_change_how` you can see why dumping stopwords is a bad idea.
+Why this set: each domain has a confusing pair. With `oil_change_when` / `oil_change_how` you can see why dumping stopwords is a bad idea. Domain labels are taken from `domains.json` and checked against this grouping.
 
 Sizes after filtering (before dedup): train 2400, val 480, test 720 - always 100 / 20 / 30 per intent. OOS left aside: 100 / 100 / 1000.
 
@@ -25,7 +25,7 @@ Cross-split duplicates: 1 train&val overlap, which is also a label conflict - `w
 
 Preprocessing: lowercase + collapse whitespace. Stopwords kept on purpose. No stemming / lemmatization.
 
-Length-wise train queries are short (median ~9 tokens; a few 2-token ones like `pay electric`). Class counts are balanced by construction.
+Length-wise train queries are short (median ~9 tokens; a few 2-token ones like `pay electric`). Class counts are balanced by construction (100 / 20 / 30 before the train drop).
 
 ![class counts and lengths](../figures/3_1_counts_lengths.png)
 
@@ -67,7 +67,7 @@ LogReg on PCA dims, macro-F1 on val: 2→0.31, 5→0.81, 10→0.91, 20→0.94, 5
 
 ![components vs val macro-F1](../figures/3_3_components_vs_f1.png)
 
-Interactive Plotly on the same PCA-2 coords: `figures/3_4_pca2d_domain.html`, `3_4_pca2d_intent.html`, `3_4_pca2d_scope.html` (train + `oos_val`). Hover is the actual query. A few close points that look wrong after hovering: `help me a great hotel in vegas...` (book_hotel) next to a flight booking; `is there anyway, i can report my card being stolen` (report_lost_card) next to a credit_limit_change about raising a Discover limit; `i want to have a table for 2 at the broadmore...` (restaurant_reservation) next to booking a hotel in Pittsburgh. OOS is not an island here - red points sit inside the in-scope cloud - so 2D does not show "unknown" as far-away outliers. Intent coloring is only usable with hover; the legend alone is noise.
+Interactive Plotly on the same PCA-2 coords: `figures/3_4_pca2d_domain.html` and `3_4_pca2d_intent.html` (train only), `3_4_pca2d_scope.html` (train + `oos_val`). Hover is the actual query. A few close points that look wrong after hovering: `help me a great hotel in vegas...` (book_hotel) next to a flight booking; `is there anyway, i can report my card being stolen` (report_lost_card) next to a credit_limit_change about raising a Discover limit; `i want to have a table for 2 at the broadmore...` (restaurant_reservation) next to booking a hotel in Pittsburgh. OOS is not an island here - red points sit inside the in-scope cloud - so 2D does not show "unknown" as far-away outliers. Intent coloring is only usable with hover; the legend alone is noise.
 
 ## 5. Clustering (3.5)
 
@@ -79,7 +79,11 @@ K-Means (k-means++): at k=6 (=#domains) ARI vs domain is 0.73 and vs intent only
 
 Hierarchical: dendrogram on a stratified sample of 192 queries (`figures/3_5_dendrograms.png`); metrics on full train. Single linkage is basically broken here (ARI_intent 0.14 at k=24, negative silhouette) - classic chaining. Ward at k=24 is close to K-Means (ARI_intent 0.84). Complete / average sit in between (~0.75-0.76).
 
-DBSCAN: k-distance plot on 10-NN (`figures/3_5_kdistance.png`), then a grid over eps / min_samples. The reported setting is taken from the plot, not from ARI: eps = p85 = 0.597, min_samples = 10 → 14 clusters, 91 noise (~4%). Silhouette on non-noise 0.22; ARI vs intent 0.43 / vs domain 0.59 (0.44 / 0.62 if noise rows are dropped). Smaller eps in the grid can raise intent ARI, but that would be choosing hyperparameters with labels. Density clustering finds some domain-ish structure and does not recover a clean 24-intent partition.
+DBSCAN: k-distance plot on 10-NN (`figures/3_5_kdistance.png`), then a grid over eps / min_samples. The reported setting is taken from the plot, not from ARI: eps = p85 = 0.597, min_samples = 10, 14 clusters, 91 noise (~4%). Silhouette on non-noise 0.22; ARI vs intent 0.43 / vs domain 0.59 (0.44 / 0.62 if noise rows are dropped). Smaller eps in the grid can raise intent ARI, but that would be choosing hyperparameters with labels. Density clustering finds some domain-ish structure and does not recover a clean 24-intent partition.
+
+Distance metric on the same PCA-50 space (`figures/3_5_metric_compare.csv`): complete / average hierarchical stay close (ARI_intent 0.75-0.76 with euclidean, 0.69-0.70 with cosine). Single linkage gets worse with cosine (0.04 vs 0.14). DBSCAN with the same p85 rule: cosine gives 12 clusters and 119 noise, vs 14 / 91 with euclidean. PCA-50 is not unit length, so cosine and euclidean can rank neighbours differently. K-Means stays euclidean because that is how the algorithm is defined.
+
+![cosine vs euclidean clustering](../figures/3_5_metric_compare.png)
 
 Same cuts on TF-IDF TruncatedSVD-50 (nice comparison): K-Means k=24 ARI_intent 0.43 vs MiniLM 0.86; k=6 ARI_domain 0.12 vs 0.73. Ward follows the same gap. Sparse TF-IDF geometry is a lot less clusterable into the label structure than MiniLM PCA-50.
 
@@ -122,7 +126,7 @@ I spot-checked the ~60 sample pairs in `figures/3_7_perturb_samples.csv` - inten
 
 Distances / neighbour overlap on the full in-scope test set (`figures/3_7_perturb_distances.csv`):
 
-- typo level 3: mean cos-dist word 0.30 / char 0.19 / MiniLM 0.36; top-10 overlap 0.52 / 0.73 / 0.49
+- typo level 3: mean cos-dist word 0.30 / char 0.19 / MiniLM 0.36; top-10 overlap 0.52 / 0.73 / 0.48
 - filler level 3: cos-dist 0.19 / 0.17 / 0.10; overlap 0.77 / 0.83 / 0.77
 
 ![perturbation cosine distance](../figures/3_7_perturb_cosdist.png)
@@ -153,34 +157,34 @@ In-scope test (`figures/3_8_test_scores.csv`):
 - MiniLM LogReg: 0.982 (better on test, but we did not re-pick after looking)
 - word TF-IDF LinearSVM: 0.960; LogReg 0.936; kNN weaker on both
 
-Confusion is mostly the pairs we expected: `directions`→`recipe` (3), `todo_list`↔`todo_list_update`, `reminder`↔`reminder_update`. `directions` has the worst recall (0.87) - a few food/place queries land on recipe.
+Confusion is mostly the pairs we expected: `directions`→`recipe` (3), `todo_list`↔`todo_list_update`, `reminder`↔`reminder_update`. `directions` has the worst recall (0.87). The three misses go to `recipe`: two "directions to phoenix" queries and a dispensary query next to Kentucky Fried Chicken.
 
 ![confusion matrix, val pick](../figures/3_8_confusion.png)
 
-Perturbed test (same generators / seeds as 3.7): fillers barely move MiniLM (~0.97). Typos drop the val pick to ~0.91 / 0.87 / 0.80 at levels 1/2/3. Biggest recall hits at typo level 3: `credit_limit_change`, `lost_luggage`, `todo_list`.
+Perturbed test (same generators / seeds as 3.7): fillers barely move MiniLM (~0.97). Typos drop the val pick to ~0.90 / 0.86 / 0.80 at levels 1/2/3. Biggest recall hits at typo level 3: `credit_limit_change`, `lost_luggage`, `todo_list`.
 
 ![perturbed-test curve](../figures/3_8_perturbed_curve.png)
 
-Train augmentation (typo+filler level 2 on train only, seed base 9000/9100 ≠ test): MiniLM + LinearSVM goes 0.974→0.985 on clean test and 0.80→0.87 on typo level 3. Word TF-IDF barely moves. So the cheap corrupted copies help the embedding model more than the sparse one.
+Train augmentation (typo+filler level 2 on train only, seed base 9000/9100 != test): MiniLM + LinearSVM goes 0.974 to 0.986 on clean test and 0.80 to 0.87 on typo level 3. Word TF-IDF barely moves. So the cheap corrupted copies help the embedding model more than the sparse one.
 
 ![train augmentation](../figures/3_8_augmentation.png)
 
-OOS rejection (`figures/3_8_rejection.csv`): LogReg on MiniLM for `1 - max proba` vs kNN cosine distance from 3.6. Threshold = best OOS F1 on val + `oos_val`. kNN wins that val pick (0.95 vs 0.91). On test: max_proba OOS F1 0.94 (20 in-scope rejected), kNN 0.92 (9 rejected). Kept in-scope accuracy stays ~0.98-0.99. Probabilities are not calibrated - `1-max_p` is only a ranking score.
+OOS rejection (`figures/3_8_rejection.csv`): LogReg on MiniLM for `1 - max proba` vs kNN cosine distance from 3.6. Threshold = best OOS F1 on val + `oos_val`. kNN wins that val pick (0.95 vs 0.91). On test: max_proba OOS F1 0.94 (20 in-scope rejected), kNN 0.92 (9 rejected). Kept in-scope accuracy with the LogReg head stays ~0.98-0.99. Same kNN rejector on the val-picked LinearSVM keeps in-scope acc / macro-F1 0.980. Probabilities are not calibrated - `1-max_p` is only a ranking score.
 
-What I would keep: MiniLM + LinearSVM (val pick), train augmentation if typos matter, and the kNN distance rejector from 3.6 rather than raw max-proba. Note: rejection in-scope accuracy above was measured with a LogReg head for `1-max_p`; the LinearSVM + kNN-distance combo is the one I would actually ship, but I did not re-score that exact pairing end-to-end.
+What I would keep: MiniLM + LinearSVM (val pick), train augmentation if typos matter, and the kNN distance rejector from 3.6 rather than raw max-proba.
 
 ## 9. Optional advanced (3.9)
 
-Fine-tuned `distilbert-base-uncased` on the same 24 intents (max_len 64, batch 16, lr 2e-5, 4 epochs). Epoch pick on val macro-F1: 0.875 → 0.931 → 0.954 → 0.960, so epoch 4. Weights cached under `data/models/` (not submitted).
+Fine-tuned `distilbert-base-uncased` on the same 24 intents (max_len 64, batch 16, lr 2e-5, 4 epochs). Epoch pick on val macro-F1: 0.877 to 0.931 to 0.954 to 0.960, so epoch 4. Weights cached under `data/models/` (not submitted). Softmax scores are not calibrated; `1-max_p` is only a ranking score.
 
 ![DistilBERT epoch selection](../figures/3_9_epoch_select.png)
 
 Vs the 3.8 pick (`figures/3_9_vs_classical.csv`):
 
 - clean test: DistilBERT 0.968 macro-F1, MiniLM+LinearSVM 0.974
-- typo level 3: 0.77 vs 0.80; filler level 3: both ~0.96
+- typo level 3: 0.76 vs 0.80; filler level 3: both ~0.96
 - OOS with DistilBERT `1-max_p` (thr on val): test F1 0.90 / AUROC 0.98, still behind kNN distance from 3.6 (0.92)
-- runtime: ~236s train on CPU (cached; wall time varies), ~2.7s to score 720 test queries
+- runtime: ~727s train on CPU (first run; wall time varies), ~5s to score 720 test queries
 
 So end-to-end fine-tuning does not beat frozen MiniLM + a linear head on this subset.
 

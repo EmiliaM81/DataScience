@@ -1,0 +1,571 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.4cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{microtype}
+\usepackage{float}
+\usepackage[hidelinks,hypertexnames=false]{hyperref}
+
+\graphicspath{{../figures/}}
+\setlength{\parskip}{0.55em}
+\setlength{\parindent}{0pt}
+\newcommand{\q}[1]{``\emph{#1}''}
+\emergencystretch=2em
+
+\title{CLINC150 intent analysis\\[0.3em]
+\large representations, clustering, OOS and classification}
+\author{Emilia}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+Code is in \texttt{clinc150\_project.ipynb}. Data comes from CLINC150
+oos-eval (\texttt{data\_full.json} and \texttt{domains.json}). Default seed
+is 42. t-SNE, label noise and train size also use seeds 0 and 7. Train
+augmentation uses seed bases 9000/9100. Fit only on train, tune on val,
+test once at the end.
+Packages used: numpy 2.5.5, pandas 3.1.2, scikit-learn 1.10.0,
+matplotlib 3.11.2, seaborn 0.13.2, plotly 7.3.0,
+sentence-transformers 6.3.0, torch 2.16.0, transformers 5.27.1.
+Embeddings and DistilBERT weights are cached under \texttt{data/}.
+Restart and Run All was checked on the notebook.
+
+\tableofcontents
+\vspace{0.4em}
+
+\section{Intro}
+
+The project looks at intent queries from CLINC150: how they sit in
+TF-IDF / embedding space, clustering, OOS detection, and a few classifiers
+with rejection. This is not a production bot. It is the lecture methods
+on a smaller, fixed subset.
+
+\section{Data and preprocessing (3.1)}
+
+Subset: 24 intents from 6 domains, 4 each.
+
+\begin{itemize}
+  \item banking: \texttt{balance}, \texttt{transfer}, \texttt{pay\_bill}, \texttt{bill\_due}
+  \item credit\_cards: \texttt{credit\_limit}, \texttt{credit\_limit\_change}, \texttt{report\_lost\_card}, \texttt{card\_declined}
+  \item travel: \texttt{book\_flight}, \texttt{flight\_status}, \texttt{book\_hotel}, \texttt{lost\_luggage}
+  \item kitchen\_and\_dining: \texttt{restaurant\_reservation}, \texttt{cancel\_reservation}, \texttt{recipe}, \texttt{calories}
+  \item home: \texttt{reminder}, \texttt{reminder\_update}, \texttt{todo\_list}, \texttt{todo\_list\_update}
+  \item auto\_and\_commute: \texttt{oil\_change\_when}, \texttt{oil\_change\_how}, \texttt{directions}, \texttt{traffic}
+\end{itemize}
+
+Each domain has a confusing pair. With \texttt{oil\_change\_when} /
+\texttt{oil\_change\_how} you can see why dumping stopwords is a bad idea.
+Domain labels come from \texttt{domains.json} and were checked against this
+grouping.
+
+Sizes after filtering (before dedup): train 2400, val 480, test 720.
+That is always 100 / 20 / 30 per intent. OOS left aside: 100 / 100 / 1000.
+
+There is 1 train-val overlap, and it is also a label conflict:
+\q{what is on my to do list} is \texttt{todo\_list} in train and
+\texttt{reminder} in val. That row was dropped from train, so train is
+2399. Val and test left as they were. No within-split duplicates.
+
+Preprocessing is lowercase + collapse whitespace. Stopwords stay on
+purpose. No stemming / lemmatization.
+
+Train queries are short (median around 9 tokens; a few 2-token ones like
+\texttt{pay electric}). Class counts are balanced by construction
+(100 / 20 / 30 before the train drop).
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.92\textwidth]{3_1_counts_lengths.png}
+  \caption{Class counts and query lengths on the subset, before the train drop.}
+\end{figure}
+
+\section{Representations (3.2)}
+
+Word TF-IDF: unigrams + bigrams, \texttt{min\_df=2}, L2, stopwords kept.
+Fit on train only (vocab 2902, shape $2399 \times 2902$). Char TF-IDF is
+\texttt{char\_wb} 3--5 grams, same \texttt{min\_df} and L2 (vocab 8203).
+Val, test and OOS only go through \texttt{transform}. Embeddings are
+\texttt{all-MiniLM-L6-v2}, 384-d, not fine-tuned. Cached under
+\texttt{data/embeddings/}. The model already returns unit vectors
+(row norm is 1.0).
+
+Neighbours use cosine, self excluded. On all of train, fraction of top-5
+neighbours with the same intent: word TF-IDF 0.847, char TF-IDF 0.853,
+MiniLM 0.939. Char is basically tied with word here; the char model is
+mostly for typos later.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.72\textwidth]{3_2_neighbour_intent_rate.png}
+  \caption{Share of top-5 train neighbours with the same intent.}
+\end{figure}
+
+A few queries where the two spaces disagree (same/5 = how many of the
+top 5 keep the true intent):
+
+\begin{itemize}
+  \item \q{file a report for a lost american express card}
+        (\texttt{report\_lost\_card}). Word nearest is a
+        \texttt{credit\_limit} query about an american express card (0/5).
+        MiniLM nearest is \q{i need to report a lost card} (5/5).
+  \item \q{how high in calories is pork} (\texttt{calories}). Word
+        matches \q{how do i fry pork chops} (\texttt{recipe}, 0/5).
+        MiniLM goes to other calorie questions (5/5).
+  \item \q{cancel the reservation at olive garden for tommy}
+        (\texttt{cancel\_reservation}). Word sticks to ``olive garden''
+        and lands on \texttt{restaurant\_reservation} (0/5). MiniLM stays
+        on cancel (5/5).
+  \item \q{i want a good recipe that shows me how to bake chocolate
+        chip cookies from scratch} (\texttt{recipe}). Word stays on recipe
+        (5/5). MiniLM only gets 1/5 and drifts toward cookie calories.
+  \item \q{do i have cleaning the counters on my to-do list}
+        (\texttt{todo\_list}). Word still has 4/5 on \texttt{todo\_list}.
+        MiniLM nearest is \q{put cleaning on my to do list}
+        (\texttt{todo\_list\_update}, 0/5).
+\end{itemize}
+
+Word TF-IDF is better when the intent rides on a repeated content word
+and the embedding slides into a related intent. Embeddings are better
+when the shared token is a brand, a place name, or a pattern like
+``how high'', and the intent is really the verb.
+
+Normalization, same 8 queries, top-10: cosine order equals Euclidean
+order for L2 TF-IDF (100\%) and not for TF-IDF with \texttt{norm=None}
+(0\%). MiniLM already matches because it is unit length. Multiply each
+embedding by a random scale in $[0.3, 3]$ and the orders disagree (0\%);
+L2-normalizing again brings the match back to 100\%. Cosine and Euclidean
+are the same ranking only when vectors have the same length.
+
+\section{Dimensionality reduction and plots (3.3--3.4)}
+
+PCA on MiniLM (fit on train). 90\% variance needs 130 components, 95\%
+needs 184. First 2 only cover about 14\%, so a 2D plot is a sketch, not
+the real geometry. PCA-50 keeps about 72\% and is what we keep for
+clustering / OOS later.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.92\textwidth]{3_3_pca_scree.png}
+  \caption{PCA scree and cumulative variance on MiniLM train.}
+\end{figure}
+
+In the 2D PCA below, banking and credit\_cards sit on the left and
+overlap, travel is lower-right, auto\_and\_commute splits (oil-change
+queries go up, directions/traffic stay lower). That split is a reminder
+that ``domain'' is not one blob.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.82\textwidth]{3_3_pca2d_domain.png}
+  \caption{PCA 2D of MiniLM train, colored by domain.}
+\end{figure}
+
+TruncatedSVD-100 on word TF-IDF only explains about 42\% variance;
+domains look more mixed in 2D than with embedding PCA
+(\texttt{3\_3\_svd\_cumvar.png}, \texttt{3\_3\_svd2d\_domain.png}).
+
+t-SNE is plot-only, run on PCA-50 with \texttt{init="random"},
+perplexity 5/30/50 and seeds 42/0/7 (\texttt{3\_3\_tsne\_grid.png}).
+Perplexity 5 is stringy; 30 and 50 show clearer domain groups. Changing
+the seed rearranges the layout quite a bit, so no single run is ``the''
+geometry. Do not read blob size or gaps as class size or real distance.
+Overlap in 2D also does not mean overlap in 384D.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{3_3_tsne_grid.png}
+  \caption{t-SNE on PCA-50 MiniLM, several perplexities and seeds.}
+\end{figure}
+
+LogReg on PCA dims, macro-F1 on val:
+2 components 0.31, 5 components 0.81, 10 components 0.91,
+20 components 0.94, 50 components 0.95, 100 components 0.954,
+200 and 384 components 0.956. Smallest $n$ within 0.5pp of best is 100.
+PCA-50 is already close enough for the unsupervised parts.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.78\textwidth]{3_3_components_vs_f1.png}
+  \caption{Val macro-F1 of LogReg vs number of PCA components.}
+\end{figure}
+
+Interactive Plotly on the same PCA-2 coords is saved as HTML under
+\texttt{figures/}. Domain and intent plots are train only. The scope
+plot is train + \texttt{oos\_val}:
+\begin{itemize}
+  \item \texttt{3\_4\_pca2d\_domain.html}
+  \item \texttt{3\_4\_pca2d\_intent.html}
+  \item \texttt{3\_4\_pca2d\_scope.html}
+\end{itemize}
+Hover is the actual query. A few close points that look wrong after
+hovering:
+\q{help me a great hotel in vegas...} (\texttt{book\_hotel}) next to a
+flight booking;
+\q{is there anyway, i can report my card being stolen}
+(\texttt{report\_lost\_card}) next to a \texttt{credit\_limit\_change}
+about raising a Discover limit;
+\q{i want to have a table for 2 at the broadmore...}
+(\texttt{restaurant\_reservation}) next to booking a hotel in Pittsburgh.
+OOS is not an island here. Red points sit inside the in-scope cloud, so
+2D does not show ``unknown'' as far-away outliers. Intent coloring is
+only usable with hover; the legend alone is noise.
+
+\section{Clustering (3.5)}
+
+All clustering is on in-scope train, PCA-50 MiniLM, not on the 2D plot.
+Summary numbers are also in \texttt{figures/3\_5\_cluster\_summary.csv}.
+
+K-Means (k-means++): at $k=6$ (\#domains) ARI vs domain is 0.73 and vs
+intent only 0.31. Majority-domain share per cluster is high for banking /
+home / credit\_cards, but travel splits and kitchen mixes with part of
+travel. At $k=24$ (\#intents) ARI vs intent jumps to 0.86 (NMI 0.93) and
+domain ARI drops to 0.36. Best silhouette is at $k=16$ (0.27), not at
+either true label count. Silhouette alone would not pick $k=24$.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lrrrr}
+\toprule
+method & sil. & ARI intent & NMI intent & ARI domain \\
+\midrule
+K-Means $k=6$ & 0.177 & 0.309 & 0.667 & 0.730 \\
+K-Means $k=24$ & 0.255 & 0.856 & 0.926 & 0.362 \\
+K-Means $k=16$ (best sil.) & 0.267 & 0.704 & 0.892 & 0.531 \\
+hier.\ single $k=24$ & $-0.096$ & 0.137 & 0.552 & 0.253 \\
+hier.\ Ward $k=24$ & 0.245 & 0.835 & 0.922 & 0.375 \\
+hier.\ complete $k=24$ & 0.251 & 0.754 & 0.897 & 0.419 \\
+hier.\ average $k=24$ & 0.270 & 0.761 & 0.905 & 0.425 \\
+DBSCAN $\varepsilon=0.597$, ms=10 & 0.222 & 0.434 & 0.790 & 0.589 \\
+\bottomrule
+\end{tabular}
+\caption{Clustering on MiniLM PCA-50 train. DBSCAN silhouette is on
+non-noise points; ARI treats noise as its own group. DBSCAN found 14
+clusters and 91 noise rows ($\sim$4\%).}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.92\textwidth]{3_5_kmeans_curves.png}
+  \caption{K-Means silhouette and ARI vs $k$.}
+\end{figure}
+
+Hierarchical: dendrogram on a stratified sample of 192 queries
+(\texttt{3\_5\_dendrograms.png}); metrics on full train. Single linkage is
+basically broken here (ARI intent 0.14 at $k=24$, negative silhouette),
+classic chaining. Ward at $k=24$ is close to K-Means (ARI intent 0.84).
+Complete / average sit in between ($\sim$0.75--0.76).
+
+DBSCAN: k-distance plot on 10-NN (\texttt{3\_5\_kdistance.png}), then a
+grid over $\varepsilon$ / \texttt{min\_samples}. The reported setting is
+taken from the plot, not from ARI: $\varepsilon = p85 = 0.597$,
+\texttt{min\_samples} = 10. Smaller $\varepsilon$ in the grid can raise
+intent ARI, but that would be choosing hyperparameters with labels.
+Density clustering finds some domain-ish structure and does not recover a
+clean 24-intent partition.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.62\textwidth]{3_5_kdistance.png}
+  \caption{10-NN distance used to pick DBSCAN $\varepsilon$.}
+\end{figure}
+
+Distance metric on the same PCA-50 space: complete / average hierarchical
+stay close (ARI intent 0.75--0.76 with euclidean, 0.69--0.70 with cosine).
+Single linkage gets worse with cosine (0.04 vs 0.14). DBSCAN with the
+same p85 rule: cosine gives 12 clusters and 119 noise, vs 14 / 91 with
+euclidean. PCA-50 is not unit length, so cosine and euclidean can rank
+neighbours differently. K-Means stays euclidean because that is how the
+algorithm is defined.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.82\textwidth]{3_5_metric_compare.png}
+  \caption{Cosine vs euclidean for hierarchical clustering and DBSCAN.}
+\end{figure}
+
+Same cuts on TF-IDF TruncatedSVD-50: K-Means $k=24$ ARI intent 0.43 vs
+MiniLM 0.86; $k=6$ ARI domain 0.12 vs 0.73. Ward follows the same gap.
+Sparse TF-IDF geometry is a lot less clusterable into the label structure
+than MiniLM PCA-50.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.82\textwidth]{3_5_space_compare.png}
+  \caption{MiniLM PCA-50 vs TF-IDF SVD-50 on the same clustering cuts.}
+\end{figure}
+
+Unsupervised geometry matches labels when you ask for the right $k$
+(domains vs intents) and when the space is the embedding one. Single
+linkage does not. DBSCAN does not replace knowing $k$.
+
+\section{Outliers / OOS (3.6)}
+
+Detectors fit on in-scope train only. Threshold = best OOS F1 on val +
+\texttt{oos\_val}. Test once. Three scores (higher = more OOS-like): mean
+cosine distance to 10 NN in full MiniLM, LOF (\texttt{novelty=True}) on
+PCA-50, Isolation Forest on PCA-50.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lrrrrr}
+\toprule
+method & val F1 & test AUROC & P & R & F1 \\
+\midrule
+knn cosine & 0.95 & 0.99 & 0.99 & 0.87 & 0.92 \\
+LOF & 0.69 & 0.89 & 0.89 & 0.76 & 0.82 \\
+Isolation Forest & 0.31 & 0.44 & 0.59 & 0.97 & 0.73 \\
+\bottomrule
+\end{tabular}
+\caption{OOS detection. Thresholds picked on val, numbers reported on
+test (720 in-scope + 1000 OOS).}
+\end{table}
+
+kNN wins. Isolation Forest basically does not separate the two classes on
+PCA-50. OOS is not isolated, it sits in the same cloud, so the score
+ranking is close to noise (AUROC $< 0.5$).
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.92\textwidth]{3_6_score_hist_val.png}
+  \caption{OOS score histograms on val + \texttt{oos\_val}.}
+\end{figure}
+
+Weirdest in-scope train queries (by kNN distance) are mostly odd
+\texttt{directions} queries (dog groomer in Charlotte, Applebees near
+Empire State) whose neighbours jump to hotels / reservations. That is
+weird phrasing, not a wrong intent.
+
+FP for kNN on test: slangy but in-scope
+(\q{what are my coffers at} = \texttt{balance}), a dispensary
+directions query, and one suspicious label
+(\q{repeat what the weather will be like} marked
+\texttt{transfer}). FN OOS that slip through look like near-intent
+traffic: \q{what's my current electric bill},
+\q{what credit cards i have open}, short \q{do laundry}.
+Unknown intent is not the same as a geometric outlier. A lot of OOS just
+looks like a sibling of something we already have.
+
+\section{Perturbations and data quality (3.7)}
+
+Two seeded generators, 3 levels each:
+\begin{itemize}
+  \item typos: swap / delete / insert / replace one character per level
+  \item fillers: insert \texttt{um}, \texttt{uh}, \texttt{please},
+        \texttt{hey}, \texttt{like}, \texttt{you know}, \texttt{basically}
+\end{itemize}
+
+I spot-checked the $\sim$60 sample pairs in
+\texttt{figures/3\_7\_perturb\_samples.csv}. Intent stays clear (fillers
+just pad; typos stay readable). A few of them:
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{llp{0.58\textwidth}}
+\toprule
+intent / change & level & original $\to$ perturbed \\
+\midrule
+\texttt{oil\_change\_how} typo & 1 &
+\texttt{... oil change ...} $\to$ \texttt{... oil cxange ...} \\
+\texttt{oil\_change\_how} filler & 1 &
+same query $\to$ \texttt{... i um use ...} \\
+\texttt{credit\_limit\_change} typo & 2 &
+\texttt{i would like to increase ...}
+$\to$ \texttt{i would lik eto iqcrease ...} \\
+\texttt{credit\_limit\_change} filler & 2 &
+same $\to$ \texttt{please basically i would like to increase ...} \\
+\texttt{oil\_change\_how} typo & 3 &
+\texttt{diy oil change} $\to$ \texttt{diy oipn cahnge} \\
+\texttt{oil\_change\_how} filler & 3 &
+\texttt{diy oil change} $\to$ \texttt{basically diy oil change uh hey} \\
+\bottomrule
+\end{tabular}
+\caption{Sample perturbations. Full pairs are in the CSV.}
+\end{table}
+
+Distances / neighbour overlap on the full in-scope test set:
+
+\begin{itemize}
+  \item typo level 3: mean cos-dist word 0.30 / char 0.19 / MiniLM 0.36;
+        top-10 overlap 0.52 / 0.73 / 0.48
+  \item filler level 3: cos-dist 0.19 / 0.17 / 0.10;
+        overlap 0.77 / 0.83 / 0.77
+\end{itemize}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.92\textwidth]{3_7_perturb_cosdist.png}
+  \caption{Mean cosine distance between original and perturbed test queries.}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.92\textwidth]{3_7_perturb_nn_overlap.png}
+  \caption{Top-10 neighbour overlap before and after perturbation.}
+\end{figure}
+
+Char TF-IDF takes typos better than word TF-IDF (that was the point of
+fitting it in 3.2). Fillers barely move MiniLM. Neighbour identity under
+typos broke first.
+
+Label noise on train, LogReg on MiniLM, clean test, seeds 42/0/7:
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.72\textwidth]{3_7_label_noise.png}
+  \caption{Test macro-F1 vs train label noise rate.}
+\end{figure}
+
+Macro-F1 $0.982 \to \sim 0.978$ (10\%) $\to \sim 0.971$ (20\%) $\to
+\sim 0.966$ (40\%). Supervised score stays surprisingly stable even at
+40\% flips. With about 100 examples per class the linear head still has
+majority signal.
+
+Same model, stratified train size (fixed clean test):
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.72\textwidth]{3_7_train_size.png}
+  \caption{Test macro-F1 vs train examples per class.}
+\end{figure}
+
+10 / 25 / 50 / 100 per class $\to$ mean macro-F1
+$\sim$0.951 / 0.963 / 0.976 / 0.982. Seed 7 is the weak draw at $n=10$
+(0.934); the others already sit near 0.96. Most of the remaining gain is
+between 25 and 50. After that you are polishing.
+
+\section{Classification and rejection (3.8)}
+
+Models: Dummy (majority), LogReg, LinearSVM, cosine kNN. Each on word
+TF-IDF and MiniLM. Pick = best val macro-F1: MiniLM + LinearSVM (0.962).
+Dummy accuracy is about 0.04 (one class out of 24); its macro-F1 is
+basically 0.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{llrr}
+\toprule
+rep & model & val macro-F1 & test macro-F1 \\
+\midrule
+MiniLM & LinearSVM & 0.962 & 0.974 \\
+MiniLM & LogReg & 0.956 & 0.982 \\
+word TF-IDF & LogReg & 0.948 & 0.936 \\
+word TF-IDF & LinearSVM & 0.948 & 0.960 \\
+MiniLM & kNN cosine & 0.939 & 0.950 \\
+word TF-IDF & kNN cosine & 0.892 & 0.877 \\
+\bottomrule
+\end{tabular}
+\caption{In-scope classification. Model pick is from val, not test.
+MiniLM LogReg is better on test, but we did not re-pick after looking.}
+\end{table}
+
+Confusion is mostly the pairs we expected:
+\texttt{directions} predicted as \texttt{recipe} (3),
+\texttt{todo\_list} mixed with \texttt{todo\_list\_update},
+\texttt{reminder} mixed with \texttt{reminder\_update}.
+\texttt{directions} has the worst recall (0.87). The three misses go to
+\texttt{recipe}: two ``directions to phoenix'' queries and a dispensary
+query next to Kentucky Fried Chicken.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.82\textwidth]{3_8_confusion.png}
+  \caption{Confusion matrix of the val pick (MiniLM + LinearSVM) on
+  in-scope test.}
+\end{figure}
+
+Perturbed test (same generators / seeds as 3.7): fillers barely move
+MiniLM ($\sim$0.97). Typos drop the val pick to $\sim$0.90 / 0.86 / 0.80
+at levels 1/2/3. Biggest recall hits at typo level 3:
+\texttt{credit\_limit\_change}, \texttt{lost\_luggage},
+\texttt{todo\_list}.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.82\textwidth]{3_8_perturbed_curve.png}
+  \caption{Macro-F1 on perturbed test vs perturbation level.}
+\end{figure}
+
+Train augmentation (typo+filler level 2 on train only, seed base
+9000/9100, different from test): MiniLM + LinearSVM goes 0.974 to 0.986
+on clean test and 0.80 to 0.87 on typo level 3. Word TF-IDF barely moves.
+So the cheap corrupted copies help the embedding model more than the
+sparse one.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.82\textwidth]{3_8_augmentation.png}
+  \caption{Clean vs augmented train, evaluated on clean and perturbed test.}
+\end{figure}
+
+OOS rejection: LogReg on MiniLM for $1 - \max$ proba vs kNN cosine
+distance from 3.6. Threshold = best OOS F1 on val + \texttt{oos\_val}.
+kNN wins that val pick (0.95 vs 0.91). On test: max\_proba OOS F1 0.94
+(20 in-scope rejected), kNN 0.92 (9 rejected). Kept in-scope accuracy
+with the LogReg head stays around 0.98--0.99. Same kNN rejector on the
+val-picked LinearSVM keeps in-scope acc / macro-F1 0.980. Probabilities
+are not calibrated. $1-\max p$ is only a ranking score.
+
+What I would keep: MiniLM + LinearSVM (val pick), train augmentation if
+typos matter, and the kNN distance rejector from 3.6 rather than raw
+max-proba.
+
+\section{Optional advanced (3.9)}
+
+Fine-tuned \texttt{distilbert-base-uncased} on the same 24 intents
+(\texttt{max\_len} 64, batch 16, lr $2\cdot 10^{-5}$, 4 epochs). Epoch
+pick on val macro-F1: 0.877, then 0.931, 0.954, 0.960, so
+epoch 4. Weights cached under \texttt{data/models/} (not submitted).
+Softmax scores are not calibrated; $1-\max p$ is only a ranking score.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.72\textwidth]{3_9_epoch_select.png}
+  \caption{DistilBERT val macro-F1 by epoch.}
+\end{figure}
+
+Vs the 3.8 pick:
+\begin{itemize}
+  \item clean test: DistilBERT 0.968 macro-F1, MiniLM+LinearSVM 0.974
+  \item typo level 3: 0.76 vs 0.80; filler level 3: both $\sim$0.96
+  \item OOS with DistilBERT $1-\max p$ (thr on val): test F1 0.90 /
+        AUROC 0.98, still behind kNN distance from 3.6 (0.92)
+  \item runtime: $\sim$727s train on CPU (first run; wall time varies),
+        $\sim$5s to score 720 test queries
+\end{itemize}
+
+End-to-end fine-tuning does not beat frozen MiniLM + a linear head on
+this subset.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.82\textwidth]{3_9_perturbed_curve.png}
+  \caption{DistilBERT vs the classical pick on perturbed test.}
+\end{figure}
+
+\section{Limitations and short reflection}
+
+Subset is 24 intents / English only. MiniLM was used frozen; DistilBERT
+was fine-tuned but only for 4 epochs on CPU. OOS test is 1000 vs 720
+in-scope, so precision is tied to that mix, and the val threshold was
+tuned on a different mix (480 in-scope vs 100 OOS). t-SNE and 2D PCA are
+easy to over-read. Rejection scores are not probabilities. Thresholds and
+model picks stay on val (+ \texttt{oos\_val}); test was only used for
+reporting (including the descriptive 3.7/3.8 tables), not for choosing
+hyperparameters.
+
+What surprised me: label noise in 3.7 barely hurt LogReg, 10 train
+examples per class already give $\sim$0.95 macro-F1 on MiniLM, Isolation
+Forest was useless for OOS because unknowns sit inside the cloud, and
+DistilBERT did not beat MiniLM+LinearSVM. What was hard: keeping leakage
+discipline (fit on train, thr on val) once the notebook got long, and
+not chasing test numbers when val and test disagreed by a point.
+
+\end{document}
